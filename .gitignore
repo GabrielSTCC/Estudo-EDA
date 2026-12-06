@@ -1,0 +1,10 @@
+*.o
+*.out
+teste_rn
+teste_avl
+bench_hash
+bench_ordenacao
+code/build/
+code/aprender_ponteiros
+**/build/
+.DS_Store
