@@ -15,6 +15,7 @@
 #define ARVORES 1000
 #define DEMO_INS 100
 #define DEMO_REM 10
+#define LOTE_IDS 20 /* IDs concretos por linha no stress */
 
 static void pausar(const char *proximo) {
 	int c;
@@ -55,41 +56,79 @@ static int *montar_chaves(int n) {
 	return chaves;
 }
 
-static int uma_arvore(int n_ins, int n_rem, int verbose) {
+/* Imprime IDs reais inseridos em lotes compactos (ex.: 20 chaves/linha). */
+static void imprimir_lote_ids(const int *chaves, int i0, int i1) {
+	printf("  lote %d..%d:", i0, i1 - 1);
+	for (int i = i0; i < i1; i++)
+		printf(" %d", chaves[i]);
+	printf("\n");
+}
+
+/*
+ * dump_ids=1: imprime todos os IDs inseridos em lotes de LOTE_IDS,
+ * verifica eh_rn apos inserts e apos remocoes, e imprime o resumo
+ * "N inseridos, M removidos, K nós restantes".
+ */
+static int uma_arvore(int arvore_num, int n_ins, int n_rem, int dump_ids) {
 	int *chaves = montar_chaves(n_ins);
 	No *raiz = NIL;
 	int nos;
+	int ok = 1;
 
 	if (chaves == NULL)
 		return 0;
 
-	for (int i = 0; i < n_ins; i++)
+	if (dump_ids)
+		printf("\n=== Árvore %d — inserindo %d chaves (0..%d embaralhadas) ===\n",
+		       arvore_num, n_ins, CHAVE_MAX);
+
+	for (int i = 0; i < n_ins; i++) {
 		inserir_rn(&raiz, chaves[i]);
+		if (dump_ids && ((i + 1) % LOTE_IDS == 0 || i + 1 == n_ins)) {
+			int i0 = (i / LOTE_IDS) * LOTE_IDS;
+			imprimir_lote_ids(chaves, i0, i + 1);
+		}
+	}
 
-	nos = contar_nos(raiz);
-	if (verbose)
-		printf("  apos %d insercoes: nos=%d eh_rn=%d\n", n_ins, nos, eh_rn(raiz));
-	if (nos != n_ins || !eh_rn(raiz)) {
+	/* (2) Apos TODAS as insercoes: eh_rn explicito */
+	if (eh_rn(raiz) && contar_nos(raiz) == n_ins) {
+		printf("Árvore %d: é rubro-negra\n", arvore_num);
+	} else {
+		printf("Árvore %d: FALHOU\n", arvore_num);
+		ok = 0;
+	}
+	if (!ok) {
 		free(chaves);
 		rn_reiniciar(&raiz);
 		return 0;
 	}
 
-	for (int i = 0; i < n_rem; i++)
+	if (dump_ids)
+		printf("--- Árvore %d — removendo %d chaves ---\n", arvore_num, n_rem);
+
+	for (int i = 0; i < n_rem; i++) {
 		remover_rn(&raiz, chaves[i]);
-
-	nos = contar_nos(raiz);
-	if (verbose)
-		printf("  apos %d remocoes: nos=%d eh_rn=%d\n", n_rem, nos, eh_rn(raiz));
-	if (nos != n_ins - n_rem || !eh_rn(raiz)) {
-		free(chaves);
-		rn_reiniciar(&raiz);
-		return 0;
+		/* progresso de remocao (apos conjunto parcial), sem eh_rn a cada passo */
+		if (dump_ids && ((i + 1) % 200 == 0 || i + 1 == n_rem))
+			printf("  remocoes: %d/%d\n", i + 1, n_rem);
 	}
+
+	/* (3) Apos o conjunto de remocoes: eh_rn de novo */
+	nos = contar_nos(raiz);
+	if (eh_rn(raiz) && nos == n_ins - n_rem) {
+		printf("Árvore %d: é rubro-negra\n", arvore_num);
+	} else {
+		printf("Árvore %d: FALHOU\n", arvore_num);
+		ok = 0;
+	}
+
+	/* (4) Resumo literal com constantes / contagem real */
+	printf("%d inseridos, %d removidos, %d nós restantes\n",
+	       n_ins, n_rem, nos);
 
 	free(chaves);
 	rn_reiniciar(&raiz);
-	return 1;
+	return ok;
 }
 
 static const int VETOR_INS[] = {17, 22, 16, 29, 7, 4, 32, 2, 3, 34, 33, 1};
@@ -144,7 +183,7 @@ static int demo(void) {
 	srand(1);
 	/* igual passos/remoção: cada op com chave + casos de fix-up */
 	rn_set_trace(1);
-	if (!uma_arvore(DEMO_INS, DEMO_REM, 1)) {
+	if (!uma_arvore(0, DEMO_INS, DEMO_REM, 0)) {
 		rn_set_trace(0);
 		fprintf(stderr, "demo falhou\n");
 		return 0;
@@ -157,15 +196,17 @@ static int demo(void) {
 static int stress(void) {
 	printf("=== 4) Stress: %d arvores x %d inserts / %d removes ===\n",
 	       ARVORES, INSERIR, REMOVER);
+	printf("(IDs reais em lotes de %d; eh_rn apos inserts e apos remocoes)\n",
+	       LOTE_IDS);
 	srand(1);
 	rn_set_trace(0);
 	for (int a = 0; a < ARVORES; a++) {
-		if (!uma_arvore(INSERIR, REMOVER, 0)) {
-			fprintf(stderr, "falha na arvore %d\n", a);
+		if (!uma_arvore(a + 1, INSERIR, REMOVER, 1)) {
+			fprintf(stderr, "falha na arvore %d\n", a + 1);
 			return 0;
 		}
 		if ((a + 1) % 100 == 0)
-			printf("  %d/%d OK\n", a + 1, ARVORES);
+			printf("  progresso stress: %d/%d OK\n", a + 1, ARVORES);
 	}
 	printf("stress OK (%d arvores)\n", ARVORES);
 	return 1;
