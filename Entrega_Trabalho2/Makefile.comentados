@@ -1,0 +1,15 @@
+# Compilar versao comentada (apresentacao / trace)
+# Uso: make -f Makefile.comentados && ./teste_rn_comentado
+
+CC = gcc
+CFLAGS = -O2 -Wall
+
+teste_rn_comentado: rn_comentado.c rn_comentado.h teste_rn_comentado.c
+	$(CC) $(CFLAGS) -o $@ rn_comentado.c teste_rn_comentado.c
+
+.PHONY: run clean
+run: teste_rn_comentado
+	./teste_rn_comentado
+
+clean:
+	rm -f teste_rn_comentado
